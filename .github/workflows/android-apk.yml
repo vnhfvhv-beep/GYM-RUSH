@@ -10,18 +10,45 @@ on:
 jobs:
   export-android:
     runs-on: ubuntu-latest
-    container:
-      image: barichello/godot-ci:4.3
 
     steps:
       - name: Checkout project
         uses: actions/checkout@v4
 
-      - name: Prepare output directory
-        run: mkdir -p build
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openjdk-17-jdk unzip wget
+
+      - name: Download Godot
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip Godot_v4.3-stable_linux.x86_64.zip
+          chmod +x Godot_v4.3-stable_linux.x86_64
+          sudo mv Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Install Godot export templates
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates/4.3.stable
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          unzip -q Godot_v4.3-stable_export_templates.tpz -d /tmp/godot-templates
+          cp /tmp/godot-templates/templates/* ~/.local/share/godot/export_templates/4.3.stable/
+
+      - name: Import project
+        run: godot --headless --editor --path . --quit
 
       - name: Export Android APK
-        run: godot --headless --verbose --path . --export-debug "Android" build/GYM_RUSH.apk
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android" build/GYM_RUSH.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -29,4 +56,3 @@ jobs:
           name: GYM-RUSH-Android-APK
           path: build/GYM_RUSH.apk
           if-no-files-found: error
-          retention-days: 14
